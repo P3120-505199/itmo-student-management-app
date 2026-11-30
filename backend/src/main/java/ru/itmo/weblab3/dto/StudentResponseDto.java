@@ -5,6 +5,7 @@ import java.time.LocalDate;
 public class StudentResponseDto {
 
     private final Long id;
+    private final Long version;
     private final String fullName;
     private final Integer isuId;
     private final String group;
@@ -23,9 +24,11 @@ public class StudentResponseDto {
             Integer roomNumber,
             LocalDate moveInDate,
             Boolean isForeign,
-            String notes
+            String notes,
+            Long version
     ) {
         this.id = id;
+        this.version = version;
         this.fullName = fullName;
         this.isuId = isuId;
         this.group = group;
@@ -39,6 +42,8 @@ public class StudentResponseDto {
     public Long getId() {
         return id;
     }
+
+    public Long getVersion() { return version; }
 
     public String getFullName() {
         return fullName;

@@ -3,6 +3,8 @@ package ru.itmo.weblab3.service;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 import ru.itmo.weblab3.exception.ConflictException;
@@ -22,6 +24,12 @@ public class StudentService {
 
     @Inject
     private StudentRepository studentRepository;
+
+    @Inject
+    private OutboxService outboxService;
+
+    @PersistenceContext(unitName = "studentPU")
+    private EntityManager entityManager;
 
     public List<StudentResponseDto> findFiltered(
             String fullName,
@@ -149,7 +157,7 @@ public class StudentService {
     }
 
     @Transactional
-    public StudentResponseDto create(StudentCreateDto dto) {
+    public StudentResponseDto create(StudentCreateDto dto, String actor) {
         checkIsuId(dto.getIsuId(), null);
 
         Student student = new Student(
@@ -164,8 +172,9 @@ public class StudentService {
         );
 
         Student savedStudent = studentRepository.save(student);
-
-        return toResponseDto(savedStudent);
+        StudentResponseDto result = toResponseDto(savedStudent);
+        outboxService.studentEvent("STUDENT_CREATED", result.getId(), actor, null, result);
+        return result;
     }
 
     private StudentResponseDto toResponseDto(Student student) {
@@ -178,8 +187,19 @@ public class StudentService {
                 student.getRoomNumber(),
                 student.getMoveInDate(),
                 student.getIsForeign(),
-                student.getNotes()
+                student.getNotes(),
+                student.getVersion()
         );
+    }
+
+    /** Monotonic export revision: every successful student mutation inserts one outbox row
+     * in the same transaction, so the count changes atomically with student data. */
+    @Transactional
+    public long getRevision() {
+        Number revision = (Number) entityManager
+                .createNativeQuery("SELECT COUNT(*) FROM outbox_events")
+                .getSingleResult();
+        return revision.longValue();
     }
 
     public StudentResponseDto findById(Long id) {
@@ -192,12 +212,16 @@ public class StudentService {
     }
 
     @Transactional
-    public StudentResponseDto update(Long id, StudentUpdateDto dto) {
+    public StudentResponseDto update(Long id, StudentUpdateDto dto, String actor, Long expectedVersion) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() ->
                         new NotFoundException("Student not found")
                 );
 
+        StudentResponseDto oldData = toResponseDto(student);
+        if (expectedVersion != null && !expectedVersion.equals(student.getVersion())) {
+            throw new ConflictException("Student version conflict");
+        }
         checkIsuId(dto.getIsuId(), id);
 
         student.setFullName(dto.getFullName());
@@ -211,11 +235,14 @@ public class StudentService {
                 dto.getNotes() == null ? "" : dto.getNotes()
         );
 
-        return toResponseDto(student);
+        entityManager.flush();
+        StudentResponseDto result = toResponseDto(student);
+        outboxService.studentEvent("STUDENT_UPDATED", id, actor, oldData, result);
+        return result;
     }
 
     @Transactional
-    public StudentResponseDto patch(Long id, StudentPatchDto dto) {
+    public StudentResponseDto patch(Long id, StudentPatchDto dto, String actor) {
         if (dto.getIsuId() != null) {
             checkIsuId(dto.getIsuId(), id);
         }
@@ -224,6 +251,7 @@ public class StudentService {
                 .orElseThrow(() ->
                         new NotFoundException("Student not found")
                 );
+        StudentResponseDto oldData = toResponseDto(student);
 
         if (dto.getFullName() != null) {
             student.setFullName(dto.getFullName());
@@ -257,17 +285,22 @@ public class StudentService {
             student.setNotes(dto.getNotes());
         }
 
-        return toResponseDto(student);
+        entityManager.flush();
+        StudentResponseDto result = toResponseDto(student);
+        outboxService.studentEvent("STUDENT_UPDATED", id, actor, oldData, result);
+        return result;
     }
 
     @Transactional
-    public void delete(Long id) {
+    public void delete(Long id, String actor) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() ->
                         new NotFoundException("Student not found")
                 );
 
+        StudentResponseDto oldData = toResponseDto(student);
         studentRepository.delete(student);
+        outboxService.studentEvent("STUDENT_DELETED", id, actor, oldData, null);
     }
 
 }

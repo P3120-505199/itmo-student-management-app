@@ -30,7 +30,10 @@
                 Студенты
             </button>
 
+            <button type="button" onclick={() => push("/students/csv")}>CSV</button>
+
             {#if $isAdmin}
+                <button type="button" onclick={() => push("/audit")}>Журнал</button>
                 <button
                         type="button"
                         onclick={() => push("/students/new")}

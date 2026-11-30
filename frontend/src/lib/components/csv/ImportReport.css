@@ -1,0 +1,12 @@
+.csv-card { border: 1px solid var(--border, #ccc); border-radius: .75rem; padding: 1.25rem; background: var(--bg, transparent); }
+.csv-card h2 { margin: 0 0 .35rem; color: var(--text-h, inherit); }
+.csv-status { font-weight: 600; color: #16703a; }
+.csv-status-interrupted { color: #a45b00; }
+.csv-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .75rem; margin: 1rem 0; }
+.csv-stats div { display: grid; gap: .2rem; padding: .8rem; border: 1px solid var(--border, #ccc); border-radius: .5rem; }
+.csv-stats strong { font-size: 1.4rem; }
+.csv-stats span, .csv-muted { font-size: .85rem; opacity: .75; }
+.csv-table-wrap { overflow-x: auto; }
+.csv-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.csv-table th, .csv-table td { text-align: left; padding: .65rem; border-bottom: 1px solid var(--border, #ccc); vertical-align: top; }
+@media (max-width: 600px) { .csv-card { padding: .9rem; } }

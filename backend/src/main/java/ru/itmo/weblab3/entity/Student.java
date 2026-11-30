@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.LocalDate;
 
@@ -16,6 +17,10 @@ public class Student {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version = 0L;
 
     @Column(name = "fullname", nullable = false, length = 255)
     private String fullName;
@@ -66,6 +71,8 @@ public class Student {
     public Long getId() {
         return id;
     }
+
+    public Long getVersion() { return version; }
 
     public String getFullName() {
         return fullName;

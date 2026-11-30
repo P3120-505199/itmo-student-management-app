@@ -45,3 +45,6 @@ frontend/dist/
 
 # Java / Maven
 backend/target/
+# Node.js service
+node-backend/node_modules/
+node-backend/.env

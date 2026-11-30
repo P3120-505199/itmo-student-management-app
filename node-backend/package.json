@@ -1,0 +1,13 @@
+{
+  "name": "student-management-realtime-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"start":"node src/index.js","dev":"node --watch src/index.js","test":"node --test"},
+  "engines":{"node":">=22"},
+  "dependencies":{
+    "csv-parse":"^5.6.0","csv-stringify":"^6.5.2","dotenv":"^16.4.7",
+    "express":"^4.21.2","jsonwebtoken":"^9.0.2","pg":"^8.13.1",
+    "ws":"^8.18.0","helmet":"^8.0.0","cors":"^2.8.5"
+  }
+}
