@@ -1,0 +1,4 @@
+.csv-page { max-width: 1100px; margin: 0 auto; display: grid; gap: 1.25rem; color: var(--text, inherit); }
+.csv-heading h1 { margin: 0 0 .35rem; color: var(--text-h, inherit); }
+.csv-heading p { margin: 0; opacity: .75; }
+.csv-page-error { border-radius: .5rem; padding: .75rem 1rem; color: #a12626; background: #feecec; border: 1px solid #efb7b7; }
