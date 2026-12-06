@@ -1,1 +1,0 @@
--- Applied by db.js at startup. Kept as a standalone schema reference.
