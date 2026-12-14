@@ -1,0 +1,9 @@
+# torch is installed separately in the Dockerfile (CPU or CUDA wheels, see README of the RAG docs)
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+pydantic>=2.7,<3
+pillow>=10.3
+numpy>=1.26
+# Omni-Embed-Mini requires transformers>=5.0 and trust_remote_code
+transformers>=5.0
+huggingface_hub>=0.25
