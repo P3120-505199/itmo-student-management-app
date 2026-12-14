@@ -1,0 +1,13 @@
+# NVIDIA GPU override for the embedding service:
+#   TORCH_INDEX_URL=https://download.pytorch.org/whl/cu124 EMBED_DEVICE=cuda \
+#   docker compose -f compose.yaml -f compose.gpu.yaml --profile rag up --build
+# Requires the NVIDIA Container Toolkit on the host.
+services:
+  embedding-service:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

@@ -1,0 +1,153 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      STUDENT_EVENTS_DB_USER: ${STUDENT_EVENTS_DB_USER:-student_events_reader}
+      STUDENT_EVENTS_DB_PASSWORD: ${STUDENT_EVENTS_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+      - ./backend/db/migrations:/migrations:ro
+      - ./backend/db/checks:/checks:ro
+      - ./backend/db/grant_student_events_reader.sql:/grant_student_events_reader.sql:ro
+      - ./backend/db/002-create-student-events-role.sh:/docker-entrypoint-initdb.d/002-create-student-events-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB} && psql -U ${POSTGRES_USER} -d ${POSTGRES_DB} -tAc \"SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${STUDENT_EVENTS_DB_USER:-student_events_reader}') AND to_regclass('public.audit_log') IS NOT NULL\" | grep -q t"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS}
+      JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set (>= 32 random bytes)}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    expose: ["8080"]
+
+  # Single Node.js backend: WebRTC signaling, Outbox worker, CSV import/export and audit API.
+  node-backend:
+    build:
+      context: .
+      dockerfile: node-backend/Dockerfile
+    environment:
+      NODE_PORT: 3001
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?INTERNAL_SERVICE_TOKEN must be set (>= 32 random bytes)}
+      JAVA_API_URL: http://backend:8080/web-lab-3/api
+      OUTBOX_POLL_MS: ${OUTBOX_POLL_MS:-1000}
+      # Lab 7 RAG indexing (needs the "rag" profile: redis, qdrant, embedding-service)
+      RAG_ENABLED: ${RAG_ENABLED:-false}
+      REDIS_URL: redis://redis:6379
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-barakholka_chunks}
+      EMBEDDING_SERVICE_URL: http://embedding-service:8000
+      RAG_DATA_DIR: /data/telegram
+      RAG_BATCH_SIZE: ${RAG_BATCH_SIZE:-16}
+      RAG_CHUNK_MAX_CHARS: ${RAG_CHUNK_MAX_CHARS:-700}
+      # Read-only PostgreSQL account: SELECT on the audit_log view only.
+      STUDENT_EVENTS_DB_HOST: postgres
+      STUDENT_EVENTS_DB_PORT: 5432
+      STUDENT_EVENTS_DB_NAME: ${POSTGRES_DB}
+      STUDENT_EVENTS_DB_USER: ${STUDENT_EVENTS_DB_USER:-student_events_reader}
+      STUDENT_EVENTS_DB_PASSWORD: ${STUDENT_EVENTS_DB_PASSWORD}
+    volumes:
+      - ./data/telegram:/data/telegram:ro   # Telegram Desktop export: result.json + photos/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    expose: ["3001"]
+
+  # ---- Lab 7: RAG infrastructure. Started only with:  docker compose --profile rag up --build ----
+  redis:
+    image: redis:7-alpine
+    profiles: ["rag"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    expose: ["6379"]
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    profiles: ["rag"]
+    volumes:
+      - qdrant_data:/qdrant/storage
+    ports:
+      - "127.0.0.1:6333:6333"   # REST + dashboard on localhost only
+    expose: ["6333"]
+
+  embedding-service:
+    profiles: ["rag"]
+    build:
+      context: .
+      dockerfile: embedding-service/Dockerfile
+      args:
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    environment:
+      EMBED_BACKEND: ${EMBED_BACKEND:-omni}          # "fake" = deterministic stub without the model
+      EMBED_MODEL_ID: ${EMBED_MODEL_ID:-MBZUAI/Omni-Embed-Mini-0.9B}
+      EMBED_DEVICE: ${EMBED_DEVICE:-auto}            # auto | cpu | cuda | mps
+      EMBED_DTYPE: ${EMBED_DTYPE:-auto}
+      EMBED_DIM: ${EMBED_DIM:-1024}
+      HF_TOKEN: ${HF_TOKEN:-}                        # the model repository is gated
+    volumes:
+      - hf_cache:/models/hf
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 120s
+    expose: ["8000"]
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_STUDENT_EVENTS_API_BASE_URL: ${VITE_STUDENT_EVENTS_API_BASE_URL:-/api/realtime}
+        VITE_STUN_URL: ${STUN_URL:-stun:stun.l.google.com:19302}
+        VITE_TURN_URL: ${TURN_URL:-}
+        VITE_TURN_USERNAME: ${TURN_USERNAME:-}
+        VITE_TURN_CREDENTIAL: ${TURN_CREDENTIAL:-}
+    depends_on:
+      backend:
+        condition: service_started
+      node-backend:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+
+volumes:
+  redis_data:
+  qdrant_data:
+  hf_cache:
+  postgres_data:

@@ -1,0 +1,9 @@
+.csv-card { border: 1px solid var(--border, #ccc); border-radius: .75rem; padding: 1.25rem; background: var(--bg, transparent); }
+.csv-card h2 { margin: 0 0 .35rem; color: var(--text-h, inherit); }
+.csv-card-heading { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.csv-card-heading p { margin: 0; opacity: .75; }
+.csv-button { border: 1px solid var(--accent-border, #2463eb); border-radius: .45rem; padding: .65rem 1rem; color: white; background: var(--accent, #2563eb); font: inherit; cursor: pointer; }
+.csv-button:disabled { opacity: .55; cursor: not-allowed; }
+.csv-alert { border-radius: .5rem; padding: .75rem 1rem; margin-top: .8rem; }
+.csv-alert-error { color: #a12626; background: #feecec; border: 1px solid #efb7b7; }
+@media (max-width: 600px) { .csv-card { padding: .9rem; } }
